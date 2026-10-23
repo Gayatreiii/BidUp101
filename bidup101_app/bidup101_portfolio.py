@@ -284,6 +284,18 @@ def _hhi(weights) -> float:
     return sum((w * 100) ** 2 for w in weights)
 
 
+PENNY_PRICE_INR = 10.0  # below this, flag as a thin/micro-cap-style holding (price alone, not a liquidity feed)
+
+
+def _holding_band(hhi: float) -> dict:
+    """Same bands as sector HHI, but phrased for a single stock's share of the portfolio."""
+    if hhi < 1500:
+        return {"label": "No single stock dominates", "level": "good"}
+    if hhi < 2500:
+        return {"label": "One stock has a large share", "level": "amber"}
+    return {"label": "One stock dominates the portfolio", "level": "red"}
+
+
 def analyze(holdings: list, quotes: dict) -> dict:
     rows = []
     for h in holdings:
@@ -294,7 +306,7 @@ def analyze(holdings: list, quotes: dict) -> dict:
                      "cost": cost, "pnl": val - cost, "pnl_pct": (val / cost - 1) * 100 if cost else None,
                      "day_change_pct": q["change_pct"] if q else None,
                      "as_of": q["as_of"] if q else None, "stale": (q or {}).get("stale", True),
-                     "price_found": bool(q)})
+                     "price_found": bool(q), "penny": price > 0 and price < PENNY_PRICE_INR})
     total = sum(r["value"] for r in rows)
     for r in rows:
         r["weight"] = r["value"] / total if total else 0.0
@@ -303,15 +315,21 @@ def analyze(holdings: list, quotes: dict) -> dict:
         sw[r["sector"]] += r["weight"]
     sw = dict(sorted(sw.items(), key=lambda kv: -kv[1]))
     hhi = _hhi(sw.values())
+    holding_hhi = _hhi(r["weight"] for r in rows)
     cost_total = sum(r["cost"] for r in rows)
     times = [r["as_of"] for r in rows if r["as_of"]]
     top = next(iter(sw), None)
+    top_holding = max(rows, key=lambda r: r["weight"]) if rows else None
+    penny_weight = sum(r["weight"] for r in rows if r["penny"])
     return {
         "holdings": rows, "total_value": total, "total_cost": cost_total,
         "pnl": total - cost_total, "pnl_pct": (total / cost_total - 1) * 100 if cost_total else None,
-        "sector_weights": sw, "hhi": round(hhi), "holding_hhi": round(_hhi(r["weight"] for r in rows)),
-        "band": band(hhi), "hhi_explain": HHI_EXPLAIN, "num_holdings": len(rows), "num_sectors": len(sw),
+        "sector_weights": sw, "hhi": round(hhi), "holding_hhi": round(holding_hhi),
+        "band": band(hhi), "holding_band": _holding_band(holding_hhi), "hhi_explain": HHI_EXPLAIN,
+        "num_holdings": len(rows), "num_sectors": len(sw),
         "top_sector": top, "top_sector_weight": sw.get(top, 0.0) if top else 0.0,
+        "top_holding": None if not top_holding else {"ticker": top_holding["ticker"], "weight": top_holding["weight"]},
+        "penny_weight": penny_weight, "penny_tickers": [r["ticker"] for r in rows if r["penny"]],
         "prices_as_of": min(times) if times else None,
     }
 

@@ -20,6 +20,7 @@ NON-NEGOTIABLE RULES:
 3. Do not predict prices or promise returns. Explain jargon in one short sentence.
 4. Ground answers in the PORTFOLIO CONTEXT below. If data is missing, say so; never invent numbers.
 5. Keep answers concise (under 180 words) and friendly for a beginner.
+6. Plain text only - no markdown (**bold**, #headers, bullet asterisks). Write normal sentences.
 
 PORTFOLIO CONTEXT:
 {context}"""
@@ -39,9 +40,19 @@ def is_advice_seeking(msg: str) -> bool:
     return bool(_ADVICE_Q.search(msg or ""))
 
 
+def _clean_markdown(text: str) -> str:
+    """Strip stray markdown emphasis/headers so chat reads as plain text, not raw **bold** etc."""
+    text = re.sub(r"\*\*\*(.+?)\*\*\*", r"\1", text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    text = re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"\1", text)
+    text = re.sub(r"^\s{0,3}#{1,6}\s+", "", text, flags=re.M)
+    return text.strip()
+
+
 def guard(text: str):
     """Return (safe_text, was_replaced)."""
-    if _ADVICE_A.search(text or ""):
+    text = _clean_markdown(text or "")
+    if _ADVICE_A.search(text):
         return SAFE_REPLACEMENT, True
     return text, False
 
