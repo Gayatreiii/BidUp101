@@ -174,7 +174,11 @@ def chat(body: ChatIn):
     holdings = _clean(body.holdings)
     if not holdings:
         raise HTTPException(400, "Portfolio is empty.")
-    ov = _overview(holdings)
+    try:
+        ov = _overview(holdings)
+    except HTTPException:
+        return {"ok": False, "error": "Market data is temporarily unavailable — please retry", "reason": "market_data",
+                "hint": llm.REASON_HINT["market_data"]}
     p, r = ov["portfolio"], ov["risk"]
     ctx = (f"Holdings: {p['num_holdings']} across {p['num_sectors']} sectors. Total value Rs {p['total_value']:,.0f}. "
            f"Concentration: {p['band']['label']} (HHI {p['hhi']}). Sector weights: "
@@ -184,8 +188,15 @@ def chat(body: ChatIn):
            + f"Risk model: {r.get('method', 'n/a')}.")
     try:
         return {"ok": True, **llm.chat_answer(body.message, body.history, ctx)}
-    except llm.LLMError:
-        return {"ok": False, "error": "AI temporarily unavailable — please retry"}
+    except llm.LLMError as e:
+        return {"ok": False, "error": "AI temporarily unavailable — please retry", "reason": e.reason,
+                "hint": llm.REASON_HINT.get(e.reason, "")}
+
+
+@router.get("/ai-status")
+def ai_status():
+    """Open /api/bidup101/ai-status in a browser to see why the AI is failing. Never returns secrets."""
+    return llm.diagnose()
 
 
 @router.post("/screener")

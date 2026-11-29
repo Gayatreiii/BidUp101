@@ -125,7 +125,7 @@ function bindChat(id) {
     try {
       const r = await api("/chat", { holdings: holdings(), message: text, history: hist });
       S.chat.pop();
-      S.chat.push(r.ok ? { role: "assistant", content: r.reply } : { role: "assistant", content: r.error, err: true });
+      S.chat.push(r.ok ? { role: "assistant", content: r.reply } : { role: "assistant", content: r.error + (r.hint ? "\n" + r.hint : ""), err: true });
     } catch (e) { S.chat.pop(); S.chat.push({ role: "assistant", content: "AI temporarily unavailable — please retry", err: true }); }
     draw();
   };
